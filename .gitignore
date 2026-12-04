@@ -1,0 +1,8 @@
+*.xlsx
+*.xls
+*.csv
+*.py
+Actualizador*.html
+Listado_*.xlsx
+.DS_Store
+Thumbs.db
