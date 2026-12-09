@@ -7,13 +7,13 @@
   <meta name="theme-color" content="#0b2948">
   <meta name="description" content="Geovisor institucional de Presencia Territorial del Acceso a la Justicia del Ministerio de Justicia y del Derecho de Colombia.">
   <title>Geovisor de Presencia Territorial — MinJusticia</title>
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css">
-  <link rel="stylesheet" href="./css/styles.css?v=3">
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" defer></script>
-  <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js" defer></script>
-  <script src="./js/perfiles.js?v=2" defer></script>
-  <script src="./js/app.js?v=3" defer></script>
+  <link rel="stylesheet" href="./vendor/leaflet/leaflet.css">
+  <link rel="stylesheet" href="./vendor/leaflet.markercluster/MarkerCluster.css">
+  <link rel="stylesheet" href="./css/styles.css?v=13">
+  <script src="./vendor/leaflet/leaflet.js" defer></script>
+  <script src="./vendor/leaflet.markercluster/leaflet.markercluster.js" defer></script>
+  <script src="./js/perfiles.js?v=10" defer></script>
+  <script src="./js/app.js?v=10" defer></script>
 </head>
 <body>
   <div id="appStatus" class="appStatus" role="status" aria-live="polite">
@@ -137,6 +137,7 @@
             <input id="tableSearch" class="field tableSearch" placeholder="Buscar en resultados" aria-label="Buscar en resultados">
             <button id="excelExport" type="button" class="field tableToolBtn excelBtn" aria-label="Exportar resultados a Excel">Excel</button>
             <button id="closeTable" type="button" class="field tableToolBtn" aria-label="Cerrar tabla">×</button>
+            <div id="tableNotice" class="tableNotice hidden" role="status" aria-live="polite"></div>
           </div>
           <div class="scroll">
             <table>

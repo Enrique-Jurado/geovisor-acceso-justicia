@@ -1,0 +1,163 @@
+================================================================================
+GEOVISOR DE PRESENCIA TERRITORIAL — MINISTERIO DE JUSTICIA Y DEL DERECHO
+GUÍA TÉCNICA DE DESPLIEGUE PARA TI / INFRAESTRUCTURA
+================================================================================
+
+1. RESUMEN DE LA APLICACIÓN
+--------------------------------------------------------------------------------
+- Arquitectura: Aplicación web 100 % estática (HTML5, CSS3, JavaScript y datos
+  en formato JSON local).
+- Infraestructura: No requiere backend, base de datos, sesiones de servidor,
+  variables de entorno ni API keys. Puede alojarse en cualquier servidor web
+  estático (Nginx, Apache, IIS, CDN institucional o almacenamiento estático).
+- Dependencias: Cero dependencias de CDNs externos en tiempo de ejecución.
+  Todas las librerías están autoalojadas en ./vendor/:
+    * Leaflet 1.9.4                 (./vendor/leaflet/)
+    * Leaflet.markercluster 1.5.3   (./vendor/leaflet.markercluster/)
+    * SheetJS 0.20.3                (./vendor/sheetjs/xlsx.full.min.js)
+      (cargada bajo demanda únicamente cuando el usuario exporta a Excel).
+- Cartografía base (solo lectura de tiles HTTPS en navegador del cliente):
+    * Mapa claro: https://tile.openstreetmap.org/{z}/{x}/{y}.png
+    * Satelital:  https://server.arcgisonline.com/ArcGIS/rest/services/
+                  (World_Imagery y Reference/World_Boundaries_and_Places)
+
+
+2. ESTRUCTURA DE ARCHIVOS A PUBLICAR (Y EXCLUSIONES)
+--------------------------------------------------------------------------------
+2.1 Archivos y carpetas que SÍ deben publicarse en el servidor web:
+
+  geovisor/
+  ├── index.html
+  ├── favicon.ico
+  ├── assets/
+  │   └── logo-minjusticia.png
+  ├── css/
+  │   └── styles.css
+  ├── data/
+  │   └── presencia.json
+  ├── js/
+  │   ├── perfiles.js
+  │   └── app.js
+  └── vendor/
+      ├── leaflet/
+      │   ├── leaflet.css
+      │   ├── leaflet.js
+      │   └── images/
+      ├── leaflet.markercluster/
+      │   ├── MarkerCluster.css
+      │   └── leaflet.markercluster.js
+      └── sheetjs/
+          └── xlsx.full.min.js
+
+2.2 Archivos y carpetas que NO deben subirse a producción (EXCLUIR):
+  - .git/                                           (historial del repositorio)
+  - .gitignore                                      (configuración de desarrollo)
+  - Directorio_Mapa_Maestro_Acceso_a_la_Justicia.xlsx (archivo maestro interno)
+  - Actualizador_JSON.html                          (herramienta interna)
+  
+  - LEEME_DESPLIEGUE_TI.txt                         (este documento técnico)
+  - Archivos temporales del SO/editor (.DS_Store, Thumbs.db, desktop.ini,
+    .vscode/, *.bak, *.csv, *.py).
+
+
+3. CABECERAS HTTP DE SEGURIDAD RECOMENDADAS
+--------------------------------------------------------------------------------
+Configurar en el servidor web o balanceador (Nginx / Apache / IIS / WAF):
+
+  Content-Security-Policy:
+    default-src 'self';
+    script-src 'self';
+    style-src 'self';
+    img-src 'self' data: https://tile.openstreetmap.org https://server.arcgisonline.com;
+    connect-src 'self';
+    font-src 'self';
+    object-src 'none';
+    base-uri 'self';
+    form-action 'self';
+    frame-ancestors 'self' https://*.minjusticia.gov.co;
+
+  Referrer-Policy: strict-origin-when-cross-origin
+  X-Content-Type-Options: nosniff
+  Permissions-Policy: geolocation=(self)
+
+Notas técnicas importantes:
+- Referrer-Policy: NO usar "no-referrer". La política de uso de OpenStreetMap
+  exige cabecera Referer válida; su ausencia puede causar bloqueos HTTP 403/429
+  en los tiles del mapa claro.
+- HTTPS obligatorio: La funcionalidad "Cerca de mí" (navigator.geolocation) y
+  el copiado moderno al portapapeles (navigator.clipboard) requieren contexto
+  seguro (HTTPS). Si el sitio se sirve sobre HTTP, el geovisor bloqueará
+  controladamente la geolocalización informando al ciudadano.
+- Si el geovisor será embebido en otros portales gubernamentales distintos a
+  *.minjusticia.gov.co, agregar explícitamente dichos orígenes en
+  frame-ancestors y en Permissions-Policy (ej. geolocation=(self "https://portal.gov.co")).
+
+
+4. INTEGRACIÓN MEDIANTE IFRAME (MODO EMBEBIDO)
+--------------------------------------------------------------------------------
+La aplicación soporta modo compacto sin encabezado institucional usando el
+parámetro ?embed=1 y filtrado por perfil oficial mediante ?perfil=<slug>.
+
+Perfiles válidos definidos en js/perfiles.js:
+  - completo               : Todas las presencias territoriales (por defecto)
+  - equidad                : Conciliadores en equidad
+  - casas                  : Casas de Justicia, Centros de Convivencia y PACE
+  - conciliacion-derecho   : Centros de Conciliación en Derecho
+  - slj                    : Sistemas Locales de Justicia (SLJ)
+  - comisarias             : Comisarías de Familia
+  - consultorios           : Consultorios Jurídicos
+
+Ejemplos de inserción (incluir allow="geolocation" y allowfullscreen):
+
+  <!-- Geovisor completo en modo embebido -->
+  <iframe
+    src="https://[DOMINIO_INSTITUCIONAL]/geovisor/?embed=1"
+    title="Geovisor de Presencia Territorial — MinJusticia"
+    width="100%"
+    height="760"
+    loading="lazy"
+    allow="geolocation"
+    allowfullscreen>
+  </iframe>
+
+  <!-- Geovisor filtrado por perfil (ej. Casas de Justicia, Convivencia y PACE) -->
+  <iframe
+    src="https://[DOMINIO_INSTITUCIONAL]/geovisor/?embed=1&perfil=casas"
+    title="Geovisor — Casas de Justicia, Centros de Convivencia y PACE"
+    width="100%"
+    height="760"
+    loading="lazy"
+    allow="geolocation"
+    allowfullscreen>
+  </iframe>
+
+
+5. CONTROLES DE SEGURIDAD IMPLEMENTADOS EN CÓDIGO
+--------------------------------------------------------------------------------
+- Prevención de XSS: Escape HTML sistemático (escHtml) sobre todos los datos
+  provenientes de data/presencia.json antes de renderizar en el DOM y en
+  popups/tooltips; sin uso de document.write ni insertAdjacentHTML.
+- Cadena de suministro: Librerías 100 % autoalojadas en ./vendor/ y migración
+  de SheetJS a la versión 0.20.3 (libre de los CVEs de la rama 0.18.x).
+- Prevención de Excel Formula Injection: Neutralización (sanitizeExcelCell) de
+  celdas textuales que inicien con =, +, -, @, tabulación o retorno de carro
+  en todas las exportaciones .xlsx.
+- Validación estricta de parámetros URL y enlaces: Protección contra acceso al
+  prototipo en ?perfil= (hasOwnProperty), eliminación de texto libre en
+  ?titulo= (prevención de Content Spoofing), validación de URLs externas con
+  new URL() (solo http/https sin credenciales embebidas), sanitización de
+  enlaces mailto: y rel="noopener noreferrer" en todos los target="_blank".
+- Compatibilidad con CSP estricta: Cero estilos inline (style="..." o .style.*)
+  en el código propio (index.html, js/app.js, js/perfiles.js).
+- Manejo de errores y disponibilidad: Mensajes genéricos en UI (sin exponer
+  rutas internas), timeout de 20 s con AbortController y validación temprana
+  de dependencias al arranque.
+
+
+6. ACTUALIZACIÓN DE DATOS
+--------------------------------------------------------------------------------
+Las actualizaciones periódicas de sedes, horarios, datos de contacto o
+conciliadores se realizan reemplazando únicamente el archivo data/presencia.json
+en el servidor (manteniendo la misma estructura JSON), sin requerir cambios de
+código ni recompilación.
+================================================================================

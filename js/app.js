@@ -1,13 +1,109 @@
 'use strict';
 
 (function initGeovisorApp() {
+  // ===== Referencias DOM y estado visual inicial (antes de validar dependencias) =====
+  const $ = (id) => document.getElementById(id);
+  const DOM = {
+    appStatus: $('appStatus'),
+    statusCard: $('statusCard'),
+    statusTitle: $('statusTitle'),
+    statusMsg: $('statusMsg'),
+    retryLoad: $('retryLoad'),
+    appSubtitle: $('appSubtitle'),
+    appTitle: $('appTitle'),
+    side: $('side'),
+    scopeSide: $('scopeSide'),
+    scopeMap: $('scopeMap'),
+    kpiGrid: $('kpiGrid'),
+    dep: $('dep'),
+    clearDep: $('clearDep'),
+    find: $('find'),
+    suggest: $('suggest'),
+    clear: $('clear'),
+    typeChecks: $('typeChecks'),
+    meta: $('meta'),
+    mobileOverlay: $('mobileOverlay'),
+    baseLight: $('baseLight'),
+    baseSat: $('baseSat'),
+    nearMeBtn: $('nearMeBtn'),
+    nearbyPanel: $('nearbyPanel'),
+    nearbySubtitle: $('nearbySubtitle'),
+    nearbyBody: $('nearbyBody'),
+    closeNearby: $('closeNearby'),
+    embedMenu: $('embedMenu'),
+    embedReset: $('embedReset'),
+    embedFull: $('embedFull'),
+    menu: $('menu'),
+    closeSide: $('closeSide'),
+    reset: $('reset'),
+    full: $('full'),
+    tableBtn: $('tableBtn'),
+    detail: $('detail'),
+    detailEyebrow: $('detailEyebrow'),
+    detailTitle: $('detailTitle'),
+    detailDivipola: $('detailDivipola'),
+    detailBody: $('detailBody'),
+    closeDetail: $('closeDetail'),
+    tablePanel: $('tablePanel'),
+    tableSearch: $('tableSearch'),
+    excelExport: $('excelExport'),
+    closeTable: $('closeTable'),
+    tableNotice: $('tableNotice'),
+    tbody: $('tbody'),
+    count: $('count'),
+    page: $('page'),
+    prev: $('prev'),
+    next: $('next')
+  };
+
+  function showLoading() {
+    if (!DOM.statusCard || !DOM.statusTitle || !DOM.statusMsg || !DOM.appStatus) return;
+    DOM.statusCard.classList.remove('is-error');
+    DOM.statusTitle.textContent = 'Cargando Geovisor…';
+    DOM.statusMsg.textContent = 'Obteniendo información territorial actualizada de acceso a la justicia.';
+    if (DOM.retryLoad) DOM.retryLoad.classList.add('hidden');
+    DOM.appStatus.classList.remove('hidden');
+  }
+
+  function hideLoading() {
+    if (DOM.appStatus) DOM.appStatus.classList.add('hidden');
+  }
+
+  function showLoadError() {
+    if (!DOM.statusCard || !DOM.statusTitle || !DOM.statusMsg || !DOM.appStatus) return;
+    DOM.statusCard.classList.add('is-error');
+    DOM.statusTitle.textContent = 'No fue posible cargar la información';
+    DOM.statusMsg.textContent =
+      'Ocurrió un inconveniente al consultar los datos del Geovisor. Por favor, intente nuevamente en unos momentos.';
+    if (DOM.retryLoad) DOM.retryLoad.classList.remove('hidden');
+    DOM.appStatus.classList.remove('hidden');
+  }
+
+  // Validación temprana de dependencias críticas antes de inicializar la app
+  if (
+    !window.GEOVISOR_CONFIG ||
+    typeof window.GEOVISOR_CONFIG.resolveAppConfig !== 'function' ||
+    typeof window.L === 'undefined' ||
+    typeof window.L.markerClusterGroup !== 'function'
+  ) {
+    console.error('Error técnico: dependencias requeridas (GEOVISOR_CONFIG, Leaflet o MarkerCluster) no disponibles.');
+    showLoadError();
+    if (DOM.retryLoad) {
+      DOM.retryLoad.addEventListener('click', () => window.location.reload());
+    }
+    return;
+  }
+
   const { TYPE_MAP, resolveAppConfig } = window.GEOVISOR_CONFIG;
   const CONFIG = resolveAppConfig(window.location.search);
+  const IS_EQUIDAD_ONLY = CONFIG.allowedSedeTypes.length === 0 && CONFIG.allowCE;
 
-  const COLOMBIA_BOUNDS = [[-4.5, -82.5], [13.8, -66.5]];
+  const COLOMBIA_BOUNDS = [[-4.35, -81.85], [13.45, -66.85]];
+  const COLOMBIA_FIT_OPTIONS = { padding: [20, 20], maxZoom: 6.2 };
   const DATA_URL = './data/presencia.json';
-  const XLSX_CDN_URL = 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';
+  const XLSX_LOCAL_URL = './vendor/sheetjs/xlsx.full.min.js';
   const PAGE_SIZE = 15;
+  const FETCH_TIMEOUT_MS = 20000;
 
   const PRECISION_ALLOWED = new Set(['ALTA', 'MEDIA', 'BAJA']);
 
@@ -55,61 +151,15 @@
     markersById: new Map()
   };
 
-  // ===== Referencias DOM =====
-  const $ = (id) => document.getElementById(id);
-  const DOM = {
-    appStatus: $('appStatus'),
-    statusCard: $('statusCard'),
-    statusTitle: $('statusTitle'),
-    statusMsg: $('statusMsg'),
-    retryLoad: $('retryLoad'),
-    appSubtitle: $('appSubtitle'),
-    appTitle: $('appTitle'),
-    side: $('side'),
-    scopeSide: $('scopeSide'),
-    scopeMap: $('scopeMap'),
-    kpiGrid: $('kpiGrid'),
-    dep: $('dep'),
-    clearDep: $('clearDep'),
-    find: $('find'),
-    suggest: $('suggest'),
-    clear: $('clear'),
-    typeChecks: $('typeChecks'),
-    meta: $('meta'),
-    mobileOverlay: $('mobileOverlay'),
-    baseLight: $('baseLight'),
-    baseSat: $('baseSat'),
-    nearMeBtn: $('nearMeBtn'),
-    nearbyPanel: $('nearbyPanel'),
-    nearbySubtitle: $('nearbySubtitle'),
-    nearbyBody: $('nearbyBody'),
-    closeNearby: $('closeNearby'),
-    embedMenu: $('embedMenu'),
-    embedReset: $('embedReset'),
-    embedFull: $('embedFull'),
-    menu: $('menu'),
-    closeSide: $('closeSide'),
-    reset: $('reset'),
-    full: $('full'),
-    tableBtn: $('tableBtn'),
-    detail: $('detail'),
-    detailEyebrow: $('detailEyebrow'),
-    detailTitle: $('detailTitle'),
-    detailDivipola: $('detailDivipola'),
-    detailBody: $('detailBody'),
-    closeDetail: $('closeDetail'),
-    tablePanel: $('tablePanel'),
-    tableSearch: $('tableSearch'),
-    excelExport: $('excelExport'),
-    closeTable: $('closeTable'),
-    tbody: $('tbody'),
-    count: $('count'),
-    page: $('page'),
-    prev: $('prev'),
-    next: $('next')
-  };
-
   // ===== Utilidades =====
+  function debounce(fn, wait = 150) {
+    let timer = null;
+    return function debounced(...args) {
+      clearTimeout(timer);
+      timer = setTimeout(() => fn.apply(this, args), wait);
+    };
+  }
+
   function norm(value) {
     return String(value ?? '')
       .normalize('NFD')
@@ -221,8 +271,59 @@
   function normalizeUrl(raw) {
     const clean = String(raw || '').trim();
     if (!clean) return '';
-    if (/^https?:\/\//i.test(clean)) return clean;
-    return `https://${clean}`;
+    const candidate = /^https?:\/\//i.test(clean) ? clean : `https://${clean}`;
+    try {
+      const parsed = new URL(candidate);
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return '';
+      if (parsed.username || parsed.password) return '';
+      if (!parsed.hostname || !parsed.hostname.includes('.')) return '';
+      return parsed.href;
+    } catch {
+      return '';
+    }
+  }
+
+  const EMAIL_REGEX = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
+
+  /**
+   * Limpia y valida correos institucionales para enlaces `mailto:` seguros,
+   * evitando inyección de encabezados y soportando múltiples correos.
+   */
+  function formatEmailLinks(rawEmail) {
+    const raw = String(rawEmail || '').trim();
+    if (!raw) return '';
+
+    const parts = raw
+      .split(/\s*[;,/]\s*|\s+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+
+    if (!parts.length) return '';
+
+    return parts
+      .map((part) => {
+        const clean = part.replace(/^mailto:/i, '').trim();
+        if (!EMAIL_REGEX.test(clean)) {
+          return `<span>${escHtml(part)}</span>`;
+        }
+        const safe = escHtml(clean);
+        return `<a href="mailto:${safe}">${safe}</a>`;
+      })
+      .join('<span class="telSep">·</span>');
+  }
+
+  /**
+   * Neutraliza celdas de texto que puedan interpretarse como fórmulas en Excel/Calc
+   * (prevención de CSV/XLSX Formula Injection).
+   */
+  function sanitizeExcelCell(val) {
+    if (val === null || val === undefined) return '';
+    if (typeof val === 'number') return val;
+    const str = String(val);
+    if (/^[\t\r\n ]*[=+\-@]|^[\t\r]/.test(str)) {
+      return `'${str}`;
+    }
+    return str;
   }
 
   /**
@@ -254,9 +355,8 @@
       }
 
       const telHref = `${hasPlus ? '+' : ''}${digits}`;
-      const label = mainText.replace(/^\s*cel(?:ular)?\.?\s*/i, (m) => m);
       const extHtml = extText ? ` <span class="telExt">ext. ${escHtml(extText)}</span>` : '';
-      return `<a href="tel:${escHtml(telHref)}">${escHtml(label)}</a>${extHtml}`;
+      return `<a href="tel:${escHtml(telHref)}">${escHtml(mainText)}</a>${extHtml}`;
     });
 
     return rendered.join('<span class="telSep">·</span>');
@@ -362,8 +462,7 @@
     const ta = document.createElement('textarea');
     ta.value = text;
     ta.setAttribute('readonly', '');
-    ta.style.position = 'fixed';
-    ta.style.opacity = '0';
+    ta.className = 'clipboardHelper';
     document.body.appendChild(ta);
     ta.select();
     const ok = document.execCommand('copy');
@@ -387,18 +486,20 @@
     const url = new URL(window.location.href);
     url.searchParams.delete('divipola');
     url.searchParams.delete('embed');
+    url.searchParams.delete('titulo');
     if (CONFIG.rawPerfil) {
       url.searchParams.set('perfil', CONFIG.rawPerfil);
     } else if (CONFIG.perfilSlug !== 'completo') {
       url.searchParams.set('perfil', CONFIG.perfilSlug);
+    } else {
+      url.searchParams.delete('perfil');
     }
     if (CONFIG.rawTipos) url.searchParams.set('tipos', CONFIG.rawTipos);
-    if (CONFIG.rawTitulo) url.searchParams.set('titulo', CONFIG.rawTitulo);
     url.searchParams.set('sede', sedeId);
     return url.toString();
   }
 
-  // ===== Carga dinámica de SheetJS (solo bajo demanda al exportar Excel) =====
+  // ===== Carga dinámica de SheetJS local (solo bajo demanda al exportar Excel) =====
   let sheetJsPromise = null;
   function loadSheetJS() {
     if (window.XLSX) return Promise.resolve(window.XLSX);
@@ -406,47 +507,25 @@
 
     sheetJsPromise = new Promise((resolve, reject) => {
       const script = document.createElement('script');
-      script.src = XLSX_CDN_URL;
+      script.src = XLSX_LOCAL_URL;
       script.async = true;
       script.onload = () => {
         if (window.XLSX) {
           resolve(window.XLSX);
         } else {
           sheetJsPromise = null;
-          reject(new Error('SheetJS no se inicializó correctamente.'));
+          console.error('Error técnico: window.XLSX no se inicializó tras cargar', XLSX_LOCAL_URL);
+          reject(new Error('No fue posible preparar la exportación a Excel en este momento.'));
         }
       };
       script.onerror = () => {
         sheetJsPromise = null;
-        reject(new Error('No se pudo descargar la librería de exportación a Excel. Verifique su conexión a Internet.'));
+        console.error('Error técnico: no se pudo cargar la librería local de exportación:', XLSX_LOCAL_URL);
+        reject(new Error('No fue posible preparar la exportación a Excel en este momento. Intente nuevamente.'));
       };
       document.head.appendChild(script);
     });
     return sheetJsPromise;
-  }
-
-  // ===== Estado visual de carga / error =====
-  function showLoading() {
-    DOM.statusCard.classList.remove('is-error');
-    DOM.statusTitle.textContent = 'Cargando Geovisor…';
-    DOM.statusMsg.textContent = 'Obteniendo información territorial actualizada de acceso a la justicia.';
-    DOM.retryLoad.classList.add('hidden');
-    DOM.appStatus.classList.remove('hidden');
-  }
-
-  function hideLoading() {
-    DOM.appStatus.classList.add('hidden');
-  }
-
-  function showLoadError(error) {
-    DOM.statusCard.classList.add('is-error');
-    DOM.statusTitle.textContent = 'No fue posible cargar los datos';
-    const fileHint = window.location.protocol === 'file:'
-      ? ' Abra el geovisor mediante un servidor HTTP local (ej. python -m http.server 8000).'
-      : ' Verifique que el archivo data/presencia.json esté disponible e intente nuevamente.';
-    DOM.statusMsg.textContent = `${error?.message || 'Error al consultar la fuente de datos.'}${fileHint}`;
-    DOM.retryLoad.classList.remove('hidden');
-    DOM.appStatus.classList.remove('hidden');
   }
 
   // ===== Configuración inicial de interfaz según perfil URL =====
@@ -488,7 +567,7 @@
       checksHtml.push(
         `<label>` +
           `<input class="typeCheck" value="${escHtml(t.key)}" type="checkbox" checked>` +
-          `<i class="dot" style="background:${escHtml(t.color)}"></i>` +
+          `<i class="dot type-${escHtml(t.shortId)}"></i>` +
           `<span>${escHtml(t.label)}</span>` +
           `<b id="c_${t.shortId}" class="badge">0</b>` +
         `</label>`
@@ -501,10 +580,12 @@
   const map = L.map('map', {
     minZoom: 4,
     maxZoom: 19,
+    zoomSnap: 0.25,
+    zoomDelta: 0.5,
     boxZoom: false,
-    keyboard: true,
-    tap: false
-  }).fitBounds(COLOMBIA_BOUNDS);
+    keyboard: true
+  });
+  map.fitBounds(COLOMBIA_BOUNDS, COLOMBIA_FIT_OPTIONS);
 
   const basemapLight = L.tileLayer(
     'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
@@ -581,14 +662,21 @@
   const userLocationLayer = L.layerGroup().addTo(map);
   const emptyMunLayer = L.layerGroup().addTo(map);
 
+  const PIN_ICON_CACHE = new Map();
   function createPinIcon(tipo) {
-    const color = TYPE_MAP.get(tipo)?.color || '#15558a';
-    return L.divIcon({
-      html: `<div class="pin" style="background:${color}"></div>`,
-      className: '',
-      iconSize: [30, 36],
-      iconAnchor: [12, 30]
-    });
+    const shortId = TYPE_MAP.get(tipo)?.shortId || 'CJ';
+    if (!PIN_ICON_CACHE.has(shortId)) {
+      PIN_ICON_CACHE.set(
+        shortId,
+        L.divIcon({
+          html: `<div class="pin type-${escHtml(shortId)}"></div>`,
+          className: '',
+          iconSize: [30, 36],
+          iconAnchor: [12, 30]
+        })
+      );
+    }
+    return PIN_ICON_CACHE.get(shortId);
   }
 
   // ===== Indexación de datos (con respeto estricto al perfil activo) =====
@@ -613,6 +701,7 @@
         latitud_centro: Number(m.latitud_centro),
         longitud_centro: Number(m.longitud_centro),
         _d: normDep(m.departamento),
+        _mn: norm(m.municipio),
         _s: norm(`${m.municipio} ${m.departamento} ${code}`)
       };
       STORE.munRef.set(code, item);
@@ -621,7 +710,10 @@
 
     STORE.municipios = CONFIG.allowCE ? normalizedMuns : [];
     STORE.municipios.forEach((m) => STORE.munActive.set(m.codigo_divipola, m));
-    STORE.maxConciliadores = Math.max(1, ...STORE.municipios.map((m) => Number(m.total_conciliadores) || 0));
+    STORE.maxConciliadores = STORE.municipios.reduce(
+      (max, m) => Math.max(max, Number(m.total_conciliadores) || 0),
+      1
+    );
 
     STORE.sedes = rawSedes
       .filter((s) => CONFIG.allowedSet.has(s.tipo_presencia))
@@ -658,6 +750,7 @@
           latitud_centro: Number(m.latitud_centro),
           longitud_centro: Number(m.longitud_centro),
           _d: normDep(m.departamento),
+          _mn: norm(m.municipio),
           _s: norm(`${m.municipio} ${m.departamento} ${code}`)
         };
         STORE.catalogoByCode.set(code, item);
@@ -682,6 +775,7 @@
           region: '',
           subregion: s.subregion || '',
           _d: s._d,
+          _mn: norm(s.municipio),
           _s: norm(`${s.municipio} ${s.departamento} ${s.codigo_divipola}`)
         };
         STORE.catalogoByCode.set(s.codigo_divipola, fallbackMun);
@@ -791,17 +885,21 @@
 
     // Capa de sedes (solo tipos permitidos por perfil y marcados)
     const visibleSedes = getVisibleSedes(terr);
+    const markers = [];
     visibleSedes.forEach((s) => {
       if (!isValidCoord(s.latitud, s.longitud)) return;
       const marker = L.marker([s.latitud, s.longitud], {
         icon: createPinIcon(s.tipo_presencia),
         title: s.nombre_sede
       })
-        .bindPopup(renderPopup(s))
+        .bindPopup(() => renderPopup(s))
         .on('click', () => openSiteDetail(s, true));
       STORE.markersById.set(s.id_sede, marker);
-      clusterLayer.addLayer(marker);
+      markers.push(marker);
     });
+    if (markers.length) {
+      clusterLayer.addLayers(markers);
+    }
 
     // Referencia visual discreta cuando un municipio seleccionado tiene 0 presencias activas
     const activeConcVisible = CONFIG.allowCE && STATE.on.has('CE')
@@ -895,7 +993,7 @@
     }
 
     if (!pts.length) {
-      map.fitBounds(COLOMBIA_BOUNDS, { padding: [20, 20], animate: true });
+      map.fitBounds(COLOMBIA_BOUNDS, { ...COLOMBIA_FIT_OPTIONS, animate: true });
       return;
     }
 
@@ -941,13 +1039,13 @@
     }
 
     // Caso 3: Nacional (Colombia)
-    map.fitBounds(COLOMBIA_BOUNDS, { padding: [20, 20], animate: true });
+    map.fitBounds(COLOMBIA_BOUNDS, { ...COLOMBIA_FIT_OPTIONS, animate: true });
   }
 
   // ===== Tarjeta de sede y Panel de detalle territorial (#detail) =====
-  function renderSiteCard(sede, showLocationLine = false) {
+  function renderSiteCard(sede) {
     const typeInfo = TYPE_MAP.get(sede.tipo_presencia);
-    const typeColor = typeInfo ? typeInfo.color : '#15558a';
+    const typeShortId = typeInfo ? typeInfo.shortId : 'CJ';
     const typeLabel = typeInfo ? typeInfo.label : sede.tipo_presencia;
 
     const contactRows = [];
@@ -962,15 +1060,20 @@
       );
     }
     if (sede.correo_institucional) {
-      contactRows.push(
-        `<li class="contactRow"><span class="contactIcon" aria-hidden="true">✉</span><a href="mailto:${escHtml(sede.correo_institucional)}">${escHtml(sede.correo_institucional)}</a></li>`
-      );
+      const emailHtml = formatEmailLinks(sede.correo_institucional);
+      if (emailHtml) {
+        contactRows.push(
+          `<li class="contactRow"><span class="contactIcon" aria-hidden="true">✉</span><span>${emailHtml}</span></li>`
+        );
+      }
     }
     if (sede.sitio_web) {
       const href = normalizeUrl(sede.sitio_web);
-      contactRows.push(
-        `<li class="contactRow"><span class="contactIcon" aria-hidden="true">🌐</span><a href="${escHtml(href)}" target="_blank" rel="noopener noreferrer">${escHtml(sede.sitio_web)}</a></li>`
-      );
+      if (href) {
+        contactRows.push(
+          `<li class="contactRow"><span class="contactIcon" aria-hidden="true">🌐</span><a href="${escHtml(href)}" target="_blank" rel="noopener noreferrer">${escHtml(sede.sitio_web)}</a></li>`
+        );
+      }
     }
 
     const scheduleHtml = sede.horario ? formatScheduleHtml(sede.horario) : '';
@@ -1006,15 +1109,14 @@
     );
 
     return `
-      <article class="site" style="border-left-color:${escHtml(typeColor)}">
+      <article class="site type-${escHtml(typeShortId)}">
         <div class="siteHeader">
           <h3 class="siteName">${escHtml(sede.nombre_sede)}</h3>
           <span class="siteTypeTag">
-            <i class="dot" style="background:${escHtml(typeColor)}"></i>
+            <i class="dot type-${escHtml(typeShortId)}"></i>
             ${escHtml(typeLabel)}
           </span>
         </div>
-        ${showLocationLine ? `<p class="siteLocation">${escHtml(formatTerritoryName(sede.municipio, sede.departamento))}</p>` : ''}
         ${contactRows.length ? `<ul class="contactList">${contactRows.join('')}</ul>` : ''}
         ${scheduleHtml}
         <div class="siteActions">${actions.join('')}</div>
@@ -1133,9 +1235,7 @@
     // Caso sin presencias activas en el perfil/filtros actuales: tarjeta de orientación + 3 municipios más cercanos
     if (visibleSedesMun.length === 0 && activeConc === 0) {
       const munLabel = ref
-        ? (ref.departamento && norm(ref.municipio) !== norm(ref.departamento)
-            ? `${ref.municipio}, ${ref.departamento}`
-            : (ref.municipio || ref.departamento || code))
+        ? (formatTerritoryName(ref.municipio, ref.departamento) || code)
         : code;
       const nearest = findNearestActiveMunicipios(ref, 3);
 
@@ -1187,42 +1287,44 @@
     }
 
     // Grilla KPI en 2 columnas estrictamente según perfil activo
-    const kpiItems = [];
-    if (CONFIG.allowCE) {
-      kpiItems.push({
-        value: activeConc,
-        label: 'Conciliadores',
-        accent: TYPE_MAP.get('CE').color
-      });
-    }
+    const primaryKpis = [];
     if (CONFIG.allowedSedeTypes.length > 0) {
-      kpiItems.push({
+      primaryKpis.push({
         value: visibleSedesMun.length,
         label: 'Total sedes',
-        accent: '#15558a'
+        typeClass: 'kpi-total-sedes'
       });
-      CONFIG.allowedSedeTypes.forEach((t) => {
-        const count = visibleSedesMun.filter((s) => s.tipo_presencia === t.key).length;
-        kpiItems.push({
-          value: count,
-          label: t.plural,
-          accent: t.color
-        });
+    }
+    if (CONFIG.allowCE) {
+      primaryKpis.push({
+        value: activeConc,
+        label: 'Conciliadores en equidad',
+        typeClass: 'type-CE'
       });
     }
 
+    const typeKpis = CONFIG.allowedSedeTypes.map((t) => ({
+      value: visibleSedesMun.filter((s) => s.tipo_presencia === t.key).length,
+      label: t.plural,
+      typeClass: `type-${t.shortId}`
+    }));
+
+    const renderKpiCard = (k) => `
+      <div class="detailKpi${k.value > 0 ? ' has-value' : ''} ${escHtml(k.typeClass)}">
+        <strong>${fmtNum(k.value)}</strong>
+        <span>${escHtml(k.label)}</span>
+      </div>
+    `;
+
+    const dividerHtml = primaryKpis.length > 0 && typeKpis.length > 0
+      ? '<div class="kpiDivider" aria-hidden="true"></div>'
+      : '';
+
     const kpisHtml = `
       <div class="detailKpis">
-        ${kpiItems
-          .map(
-            (k) => `
-              <div class="detailKpi${k.value > 0 ? ' has-value' : ''}" style="--kpi-accent:${escHtml(k.accent)}">
-                <strong>${fmtNum(k.value)}</strong>
-                <span>${escHtml(k.label)}</span>
-              </div>
-            `
-          )
-          .join('')}
+        ${primaryKpis.map(renderKpiCard).join('')}
+        ${dividerHtml}
+        ${typeKpis.map(renderKpiCard).join('')}
       </div>
     `;
 
@@ -1235,7 +1337,7 @@
         </h3>
         ${
           visibleSedesMun.length
-            ? visibleSedesMun.map((s) => renderSiteCard(s, false)).join('')
+            ? visibleSedesMun.map((s) => renderSiteCard(s)).join('')
             : '<div class="detailEmpty">No se registran sedes asociadas para los filtros activos en este municipio.</div>'
         }
       `;
@@ -1253,7 +1355,7 @@
     DOM.detailTitle.textContent = formatTerritoryName(sede.municipio, sede.departamento);
     DOM.detailDivipola.textContent = `DIVIPOLA ${sede.codigo_divipola}`;
     DOM.detailBody.innerHTML = `
-      ${renderSiteCard(sede, false)}
+      ${renderSiteCard(sede)}
       <button type="button" class="viewMunBtn" data-view-mun="${escHtml(sede.codigo_divipola)}">
         Ver resumen territorial de ${escHtml(sede.municipio)}
       </button>
@@ -1291,7 +1393,7 @@
     const qNorm = norm(STATE.q);
 
     // En perfiles exclusivos de Conciliadores en Equidad (?perfil=equidad), mostrar los municipios
-    if (CONFIG.allowedSedeTypes.length === 0 && CONFIG.allowCE) {
+    if (IS_EQUIDAD_ONLY) {
       if (!STATE.on.has('CE')) return [];
       return terr.municipios
         .filter((m) => !qNorm || m._s.includes(qNorm))
@@ -1322,7 +1424,7 @@
     const slice = rows.slice((STATE.page - 1) * PAGE_SIZE, STATE.page * PAGE_SIZE);
 
     if (!slice.length) {
-      DOM.tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;color:#5a6b7c;padding:20px">No hay registros para los filtros actuales.</td></tr>';
+      DOM.tbody.innerHTML = '<tr><td colspan="8" class="tableEmpty">No hay registros para los filtros actuales.</td></tr>';
     } else {
       DOM.tbody.innerHTML = slice
         .map((r) => {
@@ -1332,7 +1434,7 @@
             : `data-row-sede="${escHtml(r.id_sede)}"`;
           const telCell = r.telefono ? formatPhoneLinks(r.telefono) : '—';
           const mailCell = r.correo_institucional
-            ? `<a href="mailto:${escHtml(r.correo_institucional)}">${escHtml(r.correo_institucional)}</a>`
+            ? (formatEmailLinks(r.correo_institucional) || '—')
             : '—';
           return `
             <tr class="clickableRow" ${rowAttr}>
@@ -1356,10 +1458,27 @@
     DOM.next.disabled = STATE.page >= totalPages;
   }
 
+  let tableNoticeTimer = null;
+  function hideTableNotice() {
+    clearTimeout(tableNoticeTimer);
+    if (!DOM.tableNotice) return;
+    DOM.tableNotice.textContent = '';
+    DOM.tableNotice.classList.add('hidden');
+  }
+
+  function showTableNotice(message) {
+    if (!DOM.tableNotice) return;
+    DOM.tableNotice.textContent = message;
+    DOM.tableNotice.classList.remove('hidden');
+    clearTimeout(tableNoticeTimer);
+    tableNoticeTimer = setTimeout(hideTableNotice, 5000);
+  }
+
   async function downloadExcel() {
+    hideTableNotice();
     const rows = getTableRows();
     if (!rows.length) {
-      alert('No hay registros filtrados para exportar.');
+      showTableNotice('No hay registros filtrados para exportar.');
       return;
     }
 
@@ -1370,13 +1489,12 @@
 
     try {
       const XLSX = await loadSheetJS();
-      const isEquidadOnly = CONFIG.allowedSedeTypes.length === 0 && CONFIG.allowCE;
 
       let headers;
       let matrix;
       let colWidths;
 
-      if (isEquidadOnly) {
+      if (IS_EQUIDAD_ONLY) {
         headers = [
           'Departamento',
           'Municipio',
@@ -1389,13 +1507,13 @@
         matrix = [
           headers,
           ...rows.map((r) => [
-            r.departamento,
-            r.municipio,
-            String(r.codigo_divipola),
-            r.tipo_presencia,
-            r.total_conciliadores || 0,
-            r.latitud,
-            r.longitud
+            sanitizeExcelCell(r.departamento),
+            sanitizeExcelCell(r.municipio),
+            sanitizeExcelCell(String(r.codigo_divipola ?? '')),
+            sanitizeExcelCell(r.tipo_presencia),
+            Number(r.total_conciliadores) || 0,
+            sanitizeExcelCell(r.latitud),
+            sanitizeExcelCell(r.longitud)
           ])
         ];
         colWidths = [
@@ -1418,17 +1536,17 @@
         matrix = [
           headers,
           ...rows.map((r) => [
-            r.departamento,
-            r.municipio,
-            String(r.codigo_divipola),
-            r.tipo_presencia,
-            r.nombre_sede,
-            r.direccion || '',
-            r.telefono || '',
-            r.correo_institucional || '',
-            r.horario || '',
-            r.latitud,
-            r.longitud
+            sanitizeExcelCell(r.departamento),
+            sanitizeExcelCell(r.municipio),
+            sanitizeExcelCell(String(r.codigo_divipola ?? '')),
+            sanitizeExcelCell(r.tipo_presencia),
+            sanitizeExcelCell(r.nombre_sede),
+            sanitizeExcelCell(r.direccion || ''),
+            sanitizeExcelCell(r.telefono || ''),
+            sanitizeExcelCell(r.correo_institucional || ''),
+            sanitizeExcelCell(r.horario || ''),
+            sanitizeExcelCell(r.latitud),
+            sanitizeExcelCell(r.longitud)
           ])
         ];
         colWidths = [
@@ -1448,20 +1566,31 @@
       XLSX.writeFile(wb, `Presencia_Territorial_MinJusticia${suffix}.xlsx`, { compression: true });
     } catch (err) {
       console.error('Error al exportar Excel:', err);
-      alert(err?.message || 'No fue posible exportar el archivo Excel.');
+      showTableNotice('No fue posible exportar el archivo Excel en este momento. Intente nuevamente.');
     } finally {
       btn.disabled = false;
       btn.textContent = origText;
     }
   }
 
+  function openNearbyPanel() {
+    DOM.nearbyPanel.classList.remove('hidden');
+    DOM.nearbyPanel.classList.add('open');
+  }
+
+  function closeNearbyPanel() {
+    DOM.nearbyPanel.classList.remove('open');
+    DOM.nearbyPanel.classList.add('hidden');
+    userLocationLayer.clearLayers();
+    STATE.userPos = null;
+  }
+
   // ===== Funcionalidad "Cerca de mí" (Geolocalización + Haversine local) =====
   function renderNearbyList(lat, lng) {
     const terr = getTerritoryData();
-    const isEquidadOnly = CONFIG.allowedSedeTypes.length === 0 && CONFIG.allowCE;
     let candidates = [];
 
-    if (isEquidadOnly) {
+    if (IS_EQUIDAD_ONLY) {
       if (STATE.on.has('CE')) {
         candidates = terr.municipios
           .filter((m) => isValidCoord(m.latitud_centro, m.longitud_centro))
@@ -1471,7 +1600,7 @@
             name: m.municipio,
             sub: `${m.departamento} · ${fmtNum(m.total_conciliadores)} conciliadores`,
             addr: `DIVIPOLA ${m.codigo_divipola}`,
-            color: TYPE_MAP.get('CE').color,
+            typeShortId: 'CE',
             typeLabel: 'Conciliadores en equidad',
             lat: m.latitud_centro,
             lng: m.longitud_centro,
@@ -1488,7 +1617,7 @@
           name: s.nombre_sede,
           sub: formatTerritoryName(s.municipio, s.departamento),
           addr: s.direccion || '',
-          color: TYPE_MAP.get(s.tipo_presencia)?.color || '#15558a',
+          typeShortId: TYPE_MAP.get(s.tipo_presencia)?.shortId || 'CJ',
           typeLabel: TYPE_MAP.get(s.tipo_presencia)?.label || s.tipo_presencia,
           lat: s.latitud,
           lng: s.longitud,
@@ -1499,7 +1628,7 @@
     candidates.sort((a, b) => a.dist - b.dist);
     const top5 = candidates.slice(0, 5);
 
-    DOM.nearbySubtitle.textContent = isEquidadOnly
+    DOM.nearbySubtitle.textContent = IS_EQUIDAD_ONLY
       ? 'Top 5 municipios con conciliadores más cercanos'
       : 'Top 5 sedes según los filtros y perfil activos';
 
@@ -1515,7 +1644,7 @@
                 <span class="nearbyDist">${escHtml(fmtDistance(item.dist))}</span>
               </div>
               <div class="nearbyMeta">
-                <i class="dot" style="background:${escHtml(item.color)}"></i>
+                <i class="dot type-${escHtml(item.typeShortId)}"></i>
                 <span>${escHtml(item.typeLabel)} · ${escHtml(item.sub)}</span>
               </div>
               ${item.addr ? `<div class="nearbyAddr">${escHtml(item.addr)}</div>` : ''}
@@ -1525,14 +1654,23 @@
         .join('');
     }
 
-    DOM.nearbyPanel.classList.add('open');
+    openNearbyPanel();
   }
 
   function locateNearMe() {
+    if (!window.isSecureContext) {
+      DOM.nearbySubtitle.textContent = 'Geolocalización';
+      DOM.nearbyBody.innerHTML =
+        '<div class="nearbyMsg error">La ubicación requiere acceder al Geovisor mediante una conexión segura (HTTPS).</div>';
+      openNearbyPanel();
+      return;
+    }
+
     if (!navigator.geolocation) {
+      DOM.nearbySubtitle.textContent = 'Geolocalización';
       DOM.nearbyBody.innerHTML =
         '<div class="nearbyMsg error">Tu navegador no soporta geolocalización.</div>';
-      DOM.nearbyPanel.classList.add('open');
+      openNearbyPanel();
       return;
     }
 
@@ -1541,12 +1679,19 @@
     DOM.nearbySubtitle.textContent = 'Obteniendo ubicación…';
     DOM.nearbyBody.innerHTML =
       '<div class="nearbyMsg">Solicitando permiso de ubicación al navegador…</div>';
-    DOM.nearbyPanel.classList.add('open');
+    openNearbyPanel();
 
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         btn.disabled = false;
-        const { latitude, longitude } = pos.coords;
+        const latitude = Number(pos?.coords?.latitude);
+        const longitude = Number(pos?.coords?.longitude);
+        if (!isValidCoord(latitude, longitude)) {
+          DOM.nearbySubtitle.textContent = 'Geolocalización';
+          DOM.nearbyBody.innerHTML =
+            '<div class="nearbyMsg error">No se recibieron coordenadas válidas de tu dispositivo. Intenta nuevamente.</div>';
+          return;
+        }
         STATE.userPos = [latitude, longitude];
         userLocationLayer.clearLayers();
 
@@ -1605,7 +1750,7 @@
     DOM.side.classList.remove('open');
     DOM.detail.classList.remove('open');
     DOM.tablePanel.classList.remove('open');
-    DOM.nearbyPanel.classList.remove('open');
+    closeNearbyPanel();
     DOM.suggest.classList.remove('open');
     syncMobileOverlay();
   }
@@ -1635,22 +1780,20 @@
     syncMasterCheckbox();
     DOM.detail.classList.remove('open');
     DOM.tablePanel.classList.remove('open');
-    DOM.nearbyPanel.classList.remove('open');
+    closeNearbyPanel();
     DOM.suggest.classList.remove('open');
-    userLocationLayer.clearLayers();
     emptyMunLayer.clearLayers();
-    STATE.userPos = null;
 
     render();
-    map.fitBounds(COLOMBIA_BOUNDS, { padding: [20, 20], animate: true });
+    map.fitBounds(COLOMBIA_BOUNDS, { ...COLOMBIA_FIT_OPTIONS, animate: true });
     syncMobileOverlay();
   }
 
   function toggleFullscreen() {
     if (document.fullscreenElement) {
-      document.exitFullscreen?.();
+      Promise.resolve(document.exitFullscreen?.()).catch(() => {});
     } else {
-      document.documentElement.requestFullscreen?.();
+      Promise.resolve(document.documentElement.requestFullscreen?.()).catch(() => {});
     }
   }
 
@@ -1664,11 +1807,9 @@
       DOM.find.value = '';
       DOM.suggest.classList.remove('open');
       DOM.detail.classList.remove('open');
+      closeNearbyPanel();
       render();
       fitCurrentScope();
-      if (STATE.userPos && DOM.nearbyPanel.classList.contains('open')) {
-        renderNearbyList(STATE.userPos[0], STATE.userPos[1]);
-      }
     });
 
     DOM.clearDep.addEventListener('click', () => {
@@ -1678,13 +1819,14 @@
       DOM.dep.value = '';
       DOM.find.value = '';
       DOM.detail.classList.remove('open');
+      closeNearbyPanel();
       render();
-      map.fitBounds(COLOMBIA_BOUNDS, { padding: [20, 20], animate: true });
+      map.fitBounds(COLOMBIA_BOUNDS, { ...COLOMBIA_FIT_OPTIONS, animate: true });
     });
 
     // Buscador predictivo de municipios (alimentado por catalogo_municipios con respaldo)
-    DOM.find.addEventListener('input', (e) => {
-      const q = norm(e.target.value);
+    const handleFindInput = debounce((value) => {
+      const q = norm(value);
       if (!q) {
         DOM.suggest.classList.remove('open');
         return;
@@ -1693,8 +1835,8 @@
       const matches = STORE.catalogoMunicipios
         .filter((item) => (!STATE.dep || item._d === STATE.dep) && item._s.includes(q))
         .sort((a, b) => {
-          const aStarts = norm(a.municipio).startsWith(q) ? 0 : 1;
-          const bStarts = norm(b.municipio).startsWith(q) ? 0 : 1;
+          const aStarts = a._mn.startsWith(q) ? 0 : 1;
+          const bStarts = b._mn.startsWith(q) ? 0 : 1;
           if (aStarts !== bStarts) return aStarts - bStarts;
           return a.municipio.localeCompare(b.municipio, 'es');
         })
@@ -1712,12 +1854,17 @@
         : '<div class="suggestEmpty">No se encontraron municipios para esta búsqueda.</div>';
 
       DOM.suggest.classList.add('open');
+    }, 120);
+
+    DOM.find.addEventListener('input', (e) => {
+      handleFindInput(e.target.value);
     });
 
     DOM.suggest.addEventListener('click', (e) => {
       const btn = e.target.closest('[data-c]');
       if (!btn) return;
       DOM.suggest.classList.remove('open');
+      closeNearbyPanel();
       selectMunicipio(btn.dataset.c, true);
     });
 
@@ -1732,6 +1879,7 @@
       STATE.page = 1;
       DOM.find.value = '';
       DOM.detail.classList.remove('open');
+      closeNearbyPanel();
       render();
       fitCurrentScope();
     });
@@ -1818,7 +1966,7 @@
 
     // Cerca de mí
     DOM.nearMeBtn.addEventListener('click', locateNearMe);
-    DOM.closeNearby.addEventListener('click', () => DOM.nearbyPanel.classList.remove('open'));
+    DOM.closeNearby.addEventListener('click', closeNearbyPanel);
 
     DOM.nearbyBody.addEventListener('click', (e) => {
       const item = e.target.closest('[data-nearby-id]');
@@ -1836,7 +1984,7 @@
           }
         }
       }
-      if (isMobile()) DOM.nearbyPanel.classList.remove('open');
+      if (isMobile()) closeNearbyPanel();
     });
 
     // Controles de cabecera y modo embed
@@ -1875,15 +2023,20 @@
     });
 
     DOM.closeTable.addEventListener('click', () => {
+      hideTableNotice();
       DOM.tablePanel.classList.remove('open');
       syncMobileOverlay();
     });
 
     // Tabla: búsqueda, paginación, clic en fila y exportación Excel bajo demanda
-    DOM.tableSearch.addEventListener('input', (e) => {
-      STATE.q = e.target.value;
+    const handleTableSearch = debounce((value) => {
+      STATE.q = value;
       STATE.page = 1;
       renderTable();
+    }, 150);
+
+    DOM.tableSearch.addEventListener('input', (e) => {
+      handleTableSearch(e.target.value);
     });
 
     DOM.prev.addEventListener('click', () => {
@@ -1917,10 +2070,11 @@
 
     // Overlay móvil, redimensionamiento y tecla Escape
     DOM.mobileOverlay.addEventListener('click', closeAllDrawers);
-    window.addEventListener('resize', () => {
+    const handleResize = debounce(() => {
       syncMobileOverlay();
-      setTimeout(() => map.invalidateSize(), 80);
-    });
+      map.invalidateSize();
+    }, 100);
+    window.addEventListener('resize', handleResize);
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') closeAllDrawers();
     });
@@ -1941,7 +2095,7 @@
         if (marker) {
           map.once('moveend', () => clusterLayer.zoomToShowLayer(marker, () => marker.openPopup()));
         }
-        return;
+        return true;
       }
     }
 
@@ -1952,31 +2106,64 @@
         STORE.sedesByCode.has(CONFIG.initialDivipola);
       if (existsInCatalog) {
         selectMunicipio(CONFIG.initialDivipola, true);
+        return true;
       }
     }
+
+    return false;
   }
 
   // ===== Arranque de la aplicación =====
+  let activeLoadController = null;
+  let activeLoadSeq = 0;
+
   async function loadDataAndStart() {
+    if (activeLoadController) {
+      activeLoadController.abort();
+    }
+    const seq = ++activeLoadSeq;
+    const controller = new AbortController();
+    activeLoadController = controller;
+    const timeoutId = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+
     showLoading();
     try {
-      const res = await fetch(DATA_URL, { cache: 'no-cache' });
+      const res = await fetch(DATA_URL, {
+        cache: 'no-cache',
+        signal: controller.signal
+      });
       if (!res.ok) {
         throw new Error(`HTTP ${res.status} al cargar ${DATA_URL}.`);
       }
       const rawData = await res.json();
+      if (seq !== activeLoadSeq) return;
       if (!rawData || !Array.isArray(rawData.municipios) || !Array.isArray(rawData.sedes)) {
         throw new Error('La estructura de data/presencia.json no es válida.');
       }
 
       hydrateStore(rawData);
       render();
-      applyInitialDeepLink();
+      const hasDeepLink = applyInitialDeepLink();
       hideLoading();
-      setTimeout(() => map.invalidateSize(), 120);
+      setTimeout(() => {
+        map.invalidateSize();
+        if (!hasDeepLink && !STATE.dep && !STATE.code && !STATE.selectedSedeId) {
+          map.fitBounds(COLOMBIA_BOUNDS, COLOMBIA_FIT_OPTIONS);
+        }
+      }, 120);
     } catch (err) {
-      console.error('Error iniciando el Geovisor:', err);
-      showLoadError(err);
+      if (seq !== activeLoadSeq) return;
+      if (err && err.name === 'AbortError') {
+        console.error(`Error iniciando el Geovisor: tiempo de espera agotado (${FETCH_TIMEOUT_MS} ms).`);
+      } else {
+        console.error('Error iniciando el Geovisor:', err);
+      }
+      showLoadError();
+    } finally {
+      clearTimeout(timeoutId);
+      if (activeLoadController === controller) {
+        activeLoadController = null;
+      }
     }
   }
 

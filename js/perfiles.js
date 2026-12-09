@@ -39,7 +39,7 @@
       label: 'Centro de Convivencia',
       plural: 'Centros de Convivencia',
       kpiLabel: 'Centros de Convivencia',
-      color: '#7257c7',
+      color: '#854D0E',
       isMunicipioMetric: false
     },
     {
@@ -48,7 +48,7 @@
       label: 'Sistema Local de Justicia',
       plural: 'Sistemas Locales de Justicia',
       kpiLabel: 'Sistemas Locales de Justicia',
-      color: '#008c95',
+      color: '#A21CAF',
       isMunicipioMetric: false
     },
     {
@@ -57,7 +57,7 @@
       label: 'Centro de Conciliación en Derecho',
       plural: 'Centros de Conciliación en Derecho',
       kpiLabel: 'Centros de Conciliación en Derecho',
-      color: '#c23b7a',
+      color: '#0891B2',
       isMunicipioMetric: false
     },
     {
@@ -66,7 +66,7 @@
       label: 'Comisaría de Familia',
       plural: 'Comisarías de Familia',
       kpiLabel: 'Comisarías de Familia',
-      color: '#d1495b',
+      color: '#DC2626',
       isMunicipioMetric: false
     },
     {
@@ -75,7 +75,7 @@
       label: 'Consultorio Jurídico',
       plural: 'Consultorios Jurídicos',
       kpiLabel: 'Consultorios Jurídicos',
-      color: '#6a4c93',
+      color: '#65A30D',
       isMunicipioMetric: false
     }
   ];
@@ -156,7 +156,8 @@
   function resolveAppConfig(search) {
     const params = new URLSearchParams(search || '');
     const rawPerfil = (params.get('perfil') || 'completo').trim().toLowerCase();
-    const perfil = PERFILES[rawPerfil] || PERFILES.completo;
+    const hasValidPerfil = Object.prototype.hasOwnProperty.call(PERFILES, rawPerfil);
+    const perfil = hasValidPerfil ? PERFILES[rawPerfil] : PERFILES.completo;
 
     let allowedKeys = [...perfil.tipos];
     const rawTipos = (params.get('tipos') || '').trim();
@@ -180,10 +181,9 @@
     const allowedSedeTypes = allowedTypes.filter((t) => !t.isMunicipioMetric);
     const allowCE = allowedSet.has('CE');
 
-    const rawTitulo = (params.get('titulo') || '').trim();
-    const titulo = rawTitulo || (customTipos
+    const titulo = customTipos
       ? `Presencia Territorial: ${allowedTypes.map((t) => t.plural).join(', ')}`
-      : perfil.titulo);
+      : perfil.titulo;
 
     const embedParam = (params.get('embed') || '').trim().toLowerCase();
     const isEmbed = embedParam === '1' || embedParam === 'true';
@@ -197,9 +197,8 @@
 
     return {
       perfilSlug: perfil.slug,
-      rawPerfil: params.get('perfil') || '',
+      rawPerfil: hasValidPerfil && params.has('perfil') ? rawPerfil : '',
       rawTipos,
-      rawTitulo,
       customTipos,
       subtitulo: perfil.subtitulo,
       titulo,
